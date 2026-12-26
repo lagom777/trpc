@@ -571,9 +571,9 @@ export function createRootHooks<
 
     const hook = __useInfiniteQuery(
       {
-        ...ssrOpts,
+        // the defaults' `persister` is typed for queries without pages
+        ...(ssrOpts as typeof opts),
         initialPageParam: opts.initialCursor ?? null,
-        persister: opts.persister,
         queryKey: queryKey as any,
         queryFn: isInputSkipToken
           ? input
