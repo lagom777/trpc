@@ -793,6 +793,70 @@ describe('descriptions', () => {
       }>();
     });
 
+    it('describes a recursive component whose first use has its own description', async () => {
+      const getterCategorySchema: z.ZodType<LazyCategory> = z.object({
+        name: z.string().describe('Category name'),
+        get children() {
+          return z.array(getterCategorySchema);
+        },
+      });
+
+      const doc = await generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .input(
+              z.object({
+                first: getterCategorySchema
+                  .optional()
+                  .describe('First category'),
+                second: getterCategorySchema,
+              }),
+            )
+            .query(({ input }) => input.second.name),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "first": {
+                  "allOf": [{ "$ref": "#/components/schemas/LazyCategory" }],
+                  "description": "First category",
+                },
+                "second": { "$ref": "#/components/schemas/LazyCategory" },
+              },
+              "required": ["second"],
+              "additionalProperties": false,
+            },
+            "output": { "type": "string" },
+          },
+          "#/components/schemas": {
+            "LazyCategory": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "Category name" },
+                "children": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/LazyCategory" },
+                },
+              },
+              "required": ["name", "children"],
+              "additionalProperties": false,
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: { first?: LazyCategory; second: LazyCategory };
+          output: string;
+        };
+      }>();
+    });
+
     it('merges chained zod inputs and keeps both sets of descriptions', async () => {
       const doc = await generateOpenApiDoc(
         t.router({
