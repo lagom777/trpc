@@ -846,6 +846,79 @@ describe('recursive types', () => {
     }>();
   });
 
+  it('documents a zod object that refers to itself through a getter', async () => {
+    type GetterCategory = { name: string; children: GetterCategory[] };
+    const getterCategorySchema = z.object({
+      name: z.string(),
+      get children() {
+        return z.array(getterCategorySchema);
+      },
+    });
+
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure
+          .input(getterCategorySchema)
+          .query(({ input }) => input.name),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot();
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: { input: GetterCategory; output: string };
+    }>();
+  });
+
+  it('documents a recursive getter input and its inferred output with one component (known failure: the output gets a RecursiveType2 copy)', async () => {
+    const getterCategorySchema = z.object({
+      name: z.string(),
+      get children() {
+        return z.array(getterCategorySchema);
+      },
+    });
+
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure
+          .input(getterCategorySchema)
+          .query(({ input }) => input),
+      }),
+    );
+    expect(Object.keys(doc.components?.schemas ?? {})).toHaveLength(1);
+  });
+
+  it('documents zod objects that refer to each other through getters', async () => {
+    type Author = {
+      name: string;
+      posts: { title: string; author: Author }[];
+    };
+    const authorSchema = z.object({
+      name: z.string(),
+      get posts() {
+        return z.array(postSchema);
+      },
+    });
+    const postSchema = z.object({
+      title: z.string(),
+      get author() {
+        return authorSchema;
+      },
+    });
+
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure
+          .input(authorSchema)
+          .query(({ input }) => input.name),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot();
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: { input: Author; output: string };
+    }>();
+  });
+
   it('emits no empty component schemas and no dangling $refs for recursive types', async () => {
     const router = t.router({
       tree: baseProcedure.query((): TreeNode => ({
