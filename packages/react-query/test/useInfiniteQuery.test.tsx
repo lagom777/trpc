@@ -1,5 +1,6 @@
 import type { Post } from './__testHelpers';
 import { createAppRouter } from './__testHelpers';
+import type { QueryPersister } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createServerSideHelpers } from '@trpc/react-query/server';
@@ -606,6 +607,33 @@ test('regression 5412: invalidating a query', async () => {
 
   expect(posts).toHaveTextContent('first post');
   expect(posts).toHaveTextContent('second post');
+});
+
+test('uses the default persister of the query client', async () => {
+  await using factory = createAppRouter();
+  const { trpc, App, queryClient } = factory;
+  const persister = vi.fn<QueryPersister>((queryFn, context) =>
+    queryFn(context),
+  );
+  queryClient.setDefaultOptions({ queries: { persister } });
+
+  function MyComponent() {
+    const q = trpc.paginatedPosts.useInfiniteQuery(
+      { limit: 1 },
+      { getNextPageParam: (lastPage) => lastPage.nextCursor },
+    );
+    return <>{q.data?.pages[0]?.items[0]?.title}</>;
+  }
+
+  const utils = render(
+    <App>
+      <MyComponent />
+    </App>,
+  );
+  await vi.waitFor(() => {
+    expect(utils.container).toHaveTextContent('first post');
+  });
+  expect(persister).toHaveBeenCalledTimes(1);
 });
 
 test('regression 5809: select()', async () => {
