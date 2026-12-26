@@ -570,7 +570,6 @@ export function createRootHooks<
       {
         ...ssrOpts,
         initialPageParam: opts.initialCursor ?? null,
-        persister: opts.persister,
         queryKey: queryKey as any,
         queryFn: isInputSkipToken
           ? input
